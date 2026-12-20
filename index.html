@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Klondike Solitaire</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-suit" aria-hidden="true">&#9824;</span>
+        <h1>Solitaire</h1>
+        <span class="version-tag">v1.01</span>
+      </div>
+
+      <div class="stats" aria-live="polite">
+        <div class="stat">
+          <span class="stat-label">Score</span>
+          <span id="score-value" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Moves</span>
+          <span id="moves-value" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Time</span>
+          <span id="time-value" class="stat-value">00:00</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="card-back-btn" class="btn btn-secondary" type="button" title="Choose a card back design">
+          Card Back
+        </button>
+        <button id="draw-mode-btn" class="btn btn-secondary" type="button" title="Switch between Draw 1 and Draw 3">
+          Draw 1
+        </button>
+        <button id="fullscreen-btn" class="btn btn-secondary" type="button" title="Toggle full screen view">
+          Full Screen
+        </button>
+        <button id="undo-btn" class="btn btn-secondary" type="button" title="Undo last move (Ctrl+Z)" disabled>
+          Undo
+        </button>
+        <button id="hint-btn" class="btn btn-secondary" type="button" title="Show a valid move (H)">
+          Hint
+        </button>
+        <button id="autocomplete-btn" class="btn btn-accent hidden" type="button">
+          Auto-Complete
+        </button>
+        <button id="new-game-btn" class="btn btn-primary" type="button">
+          New Game
+        </button>
+      </div>
+    </header>
+
+    <main id="board" class="board" aria-label="Solitaire game board">
+      <section class="top-row" aria-label="Stock, waste, and foundation piles">
+        <div class="stock-waste-group">
+          <div id="stock-pile" class="pile stock-pile" data-zone="stock" data-index="0" role="button" tabindex="0" aria-label="Stock pile: draw cards"></div>
+          <div id="waste-pile" class="pile waste-pile" data-zone="waste" data-index="0" aria-label="Waste pile"></div>
+        </div>
+
+        <div class="foundations-group" aria-label="Foundation piles">
+          <div class="pile foundation-pile" data-zone="foundation" data-index="0" aria-label="Foundation pile 1"></div>
+          <div class="pile foundation-pile" data-zone="foundation" data-index="1" aria-label="Foundation pile 2"></div>
+          <div class="pile foundation-pile" data-zone="foundation" data-index="2" aria-label="Foundation pile 3"></div>
+          <div class="pile foundation-pile" data-zone="foundation" data-index="3" aria-label="Foundation pile 4"></div>
+        </div>
+      </section>
+
+      <section class="tableau-row" aria-label="Tableau columns">
+        <div class="pile tableau-pile" data-zone="tableau" data-index="0" aria-label="Tableau column 1"></div>
+        <div class="pile tableau-pile" data-zone="tableau" data-index="1" aria-label="Tableau column 2"></div>
+        <div class="pile tableau-pile" data-zone="tableau" data-index="2" aria-label="Tableau column 3"></div>
+        <div class="pile tableau-pile" data-zone="tableau" data-index="3" aria-label="Tableau column 4"></div>
+        <div class="pile tableau-pile" data-zone="tableau" data-index="4" aria-label="Tableau column 5"></div>
+        <div class="pile tableau-pile" data-zone="tableau" data-index="5" aria-label="Tableau column 6"></div>
+        <div class="pile tableau-pile" data-zone="tableau" data-index="6" aria-label="Tableau column 7"></div>
+      </section>
+    </main>
+
+    <footer class="footer-tip">
+      <span>Drag cards, click to select &amp; move, or double-click to send to a foundation. Shortcuts: <kbd>Ctrl+Z</kbd> Undo, <kbd>H</kbd> Hint, <kbd>Space</kbd> Draw.</span>
+    </footer>
+  </div>
+
+  <div id="drag-layer" class="drag-layer" aria-hidden="true"></div>
+
+  <div id="card-back-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="card-back-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="card-back-title">Choose Card Back</h2>
+        <button id="close-card-back-btn" class="btn btn-secondary btn-icon" type="button" aria-label="Close card back picker">&times;</button>
+      </div>
+      <p class="modal-subtitle">Select a design to preview it live on the table.</p>
+      <div id="card-back-grid" class="card-back-grid">
+        <button class="card-back-option" type="button" data-back="classic" aria-pressed="true">
+          <span class="card-back-preview" data-back="classic"></span>
+          <span class="card-back-name">Classic Blue</span>
+        </button>
+        <button class="card-back-option" type="button" data-back="cardinals" aria-pressed="false">
+          <span class="card-back-preview" data-back="cardinals"></span>
+          <span class="card-back-name">Winter Cardinals</span>
+        </button>
+        <button class="card-back-option" type="button" data-back="christmas-tree" aria-pressed="false">
+          <span class="card-back-preview" data-back="christmas-tree"></span>
+          <span class="card-back-name">Christmas Tree</span>
+        </button>
+        <button class="card-back-option" type="button" data-back="honeybee-hive" aria-pressed="false">
+          <span class="card-back-preview" data-back="honeybee-hive"></span>
+          <span class="card-back-name">Honeybee Hive</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="win-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+    <div class="modal-card">
+      <div class="win-suits" aria-hidden="true">&#9824; &#9829; &#9827; &#9830;</div>
+      <h2 id="win-title">You Won!</h2>
+      <p class="win-subtitle">All four foundations completed.</p>
+      <div class="win-stats">
+        <div>
+          <span class="win-stat-label">Score</span>
+          <strong id="win-score">0</strong>
+        </div>
+        <div>
+          <span class="win-stat-label">Moves</span>
+          <strong id="win-moves">0</strong>
+        </div>
+        <div>
+          <span class="win-stat-label">Time</span>
+          <strong id="win-time">00:00</strong>
+        </div>
+      </div>
+      <button id="play-again-btn" class="btn btn-primary btn-large" type="button">Play Again</button>
+    </div>
+  </div>
+
+  <script src="./game.js"></script>
+</body>
+</html>
