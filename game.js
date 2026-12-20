@@ -146,6 +146,7 @@
     moves: 0,
     drawMode: prefs.preferredDrawMode === 3 ? 3 : 1,
     deckPasses: 1,
+    wasteVisibleCount: 0,
     elapsedSeconds: 0,
     started: false,
     won: false,
@@ -257,6 +258,7 @@
           moves: state.moves,
           drawMode: state.drawMode,
           deckPasses: state.deckPasses,
+          wasteVisibleCount: state.wasteVisibleCount,
           elapsedSeconds: state.elapsedSeconds,
           started: state.started,
         })
@@ -290,6 +292,10 @@
       state.moves = Number(saved.moves) || 0;
       state.drawMode = saved.drawMode === 3 ? 3 : 1;
       state.deckPasses = Number(saved.deckPasses) || 1;
+      state.wasteVisibleCount =
+        typeof saved.wasteVisibleCount === "number"
+          ? saved.wasteVisibleCount
+          : Math.min(state.drawMode === 3 ? 3 : 1, state.waste.length);
       state.elapsedSeconds = Number(saved.elapsedSeconds) || 0;
       state.started = Boolean(saved.started);
       state.won = false;
@@ -430,6 +436,7 @@
       score: state.score,
       moves: state.moves,
       deckPasses: state.deckPasses,
+      wasteVisibleCount: state.wasteVisibleCount,
     };
   }
 
@@ -528,6 +535,18 @@
     return null;
   }
 
+  function popWasteCard() {
+    const card = state.waste.pop();
+    if (state.waste.length === 0) {
+      state.wasteVisibleCount = 0;
+    } else if (state.drawMode === 3) {
+      state.wasteVisibleCount = Math.max(1, state.wasteVisibleCount - 1);
+    } else {
+      state.wasteVisibleCount = 1;
+    }
+    return card;
+  }
+
   function moveOneExposedAce() {
     const source = findExposedAce();
     if (!source) return false;
@@ -544,7 +563,7 @@
 
     let ace;
     if (source.zone === "waste") {
-      ace = state.waste.pop();
+      ace = popWasteCard();
     } else {
       ace = state.tableau[source.index].pop();
       const sourcePile = state.tableau[source.index];
@@ -637,6 +656,7 @@
     state.moves = 0;
     state.drawMode = mode;
     state.deckPasses = 1;
+    state.wasteVisibleCount = 0;
     state.elapsedSeconds = 0;
     state.started = false;
     state.won = false;
@@ -742,7 +762,7 @@
 
     let movedCards = [];
     if (source.zone === "waste") {
-      movedCards = [state.waste.pop()];
+      movedCards = [popWasteCard()];
     } else if (source.zone === "foundation") {
       movedCards = [state.foundations[source.index].pop()];
     } else if (source.zone === "tableau") {
@@ -808,6 +828,7 @@
         state.stock.push(card);
       }
       state.deckPasses += 1;
+      state.wasteVisibleCount = 0;
       state.moves += 1;
       popCardId = null;
       sound.deal();
@@ -826,6 +847,7 @@
       state.waste.push(card);
       lastCard = card;
     }
+    state.wasteVisibleCount = state.drawMode === 3 ? count : 1;
     popCardId = lastCard ? lastCard.id : null;
     sound.flip();
     state.moves += 1;
@@ -847,6 +869,7 @@
     state.score = prev.score;
     state.moves = prev.moves;
     state.deckPasses = prev.deckPasses;
+    state.wasteVisibleCount = prev.wasteVisibleCount;
     state.won = false;
     selected = null;
     popCardId = null;
@@ -1307,7 +1330,10 @@
     // Render Waste
     const { cardHeight, faceDownStep, faceUpStep, wasteStep } = getCardOffsets();
     dom.wastePile.innerHTML = "";
-    const visibleCount = state.drawMode === 3 ? Math.min(3, state.waste.length) : Math.min(1, state.waste.length);
+    const visibleCount =
+      state.waste.length === 0
+        ? 0
+        : Math.min(state.waste.length, Math.max(1, state.wasteVisibleCount));
     const startIdx = state.waste.length - visibleCount;
     for (let i = startIdx; i < state.waste.length; i++) {
       const card = state.waste[i];
