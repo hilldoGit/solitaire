@@ -1,6 +1,12 @@
 (() => {
   "use strict";
 
+  const STORAGE_KEYS = {
+    prefs: "solitaire_prefs_v1",
+    stats: "solitaire_stats_v1",
+    game: "solitaire_game_v1",
+  };
+
   const SUITS = [
     { key: "spades", symbol: "\u2660", color: "black" },
     { key: "hearts", symbol: "\u2665", color: "red" },
@@ -24,6 +30,113 @@
     13: "K",
   };
 
+  const COURT_EMBLEMS = {
+    11: "\u2694",
+    12: "\u2655",
+    13: "\u2654",
+  };
+
+  // [x%, y%, flip]
+  const PIP_LAYOUTS = {
+    2: [
+      [50, 20, false],
+      [50, 80, true],
+    ],
+    3: [
+      [50, 18, false],
+      [50, 50, false],
+      [50, 82, true],
+    ],
+    4: [
+      [28, 20, false],
+      [72, 20, false],
+      [28, 80, true],
+      [72, 80, true],
+    ],
+    5: [
+      [28, 20, false],
+      [72, 20, false],
+      [50, 50, false],
+      [28, 80, true],
+      [72, 80, true],
+    ],
+    6: [
+      [28, 18, false],
+      [72, 18, false],
+      [28, 50, false],
+      [72, 50, false],
+      [28, 82, true],
+      [72, 82, true],
+    ],
+    7: [
+      [28, 18, false],
+      [72, 18, false],
+      [50, 34, false],
+      [28, 50, false],
+      [72, 50, false],
+      [28, 82, true],
+      [72, 82, true],
+    ],
+    8: [
+      [28, 18, false],
+      [72, 18, false],
+      [50, 34, false],
+      [28, 50, false],
+      [72, 50, false],
+      [50, 66, true],
+      [28, 82, true],
+      [72, 82, true],
+    ],
+    9: [
+      [28, 15, false],
+      [72, 15, false],
+      [28, 38, false],
+      [72, 38, false],
+      [50, 50, false],
+      [28, 62, true],
+      [72, 62, true],
+      [28, 85, true],
+      [72, 85, true],
+    ],
+    10: [
+      [28, 15, false],
+      [72, 15, false],
+      [50, 27, false],
+      [28, 38, false],
+      [72, 38, false],
+      [28, 62, true],
+      [72, 62, true],
+      [50, 73, true],
+      [28, 85, true],
+      [72, 85, true],
+    ],
+  };
+
+  function defaultModeStats() {
+    return {
+      played: 0,
+      won: 0,
+      bestScore: 0,
+      bestTime: null,
+      streak: 0,
+      bestStreak: 0,
+    };
+  }
+
+  const prefs = loadJson(STORAGE_KEYS.prefs, {
+    cardBack: "classic",
+    feltTheme: "emerald",
+    soundEnabled: true,
+    preferredDrawMode: 1,
+  });
+
+  const stats = loadJson(STORAGE_KEYS.stats, {
+    draw1: defaultModeStats(),
+    draw3: defaultModeStats(),
+  });
+  if (!stats.draw1) stats.draw1 = defaultModeStats();
+  if (!stats.draw3) stats.draw3 = defaultModeStats();
+
   const state = {
     stock: [],
     waste: [],
@@ -31,11 +144,12 @@
     tableau: [[], [], [], [], [], [], []],
     score: 0,
     moves: 0,
-    drawMode: 1,
+    drawMode: prefs.preferredDrawMode === 3 ? 3 : 1,
     deckPasses: 1,
     elapsedSeconds: 0,
     started: false,
     won: false,
+    active: false,
   };
 
   let history = [];
@@ -43,8 +157,14 @@
   let timerId = null;
   let autoCompleteId = null;
   let autoAceTimeoutId = null;
+  let dealFinishTimeoutId = null;
+  let dealAnimActive = false;
+  let popCardId = null;
   let lastClick = { id: null, time: 0 };
   let dragState = null;
+  let activeStatsTab = "draw1";
+  let winAnimFrameId = null;
+  let winLaunchIntervalId = null;
 
   const dom = {
     board: document.getElementById("board"),
@@ -52,20 +172,40 @@
     wastePile: document.getElementById("waste-pile"),
     foundationPiles: Array.from(document.querySelectorAll(".foundation-pile")),
     tableauPiles: Array.from(document.querySelectorAll(".tableau-pile")),
+    modeBadge: document.getElementById("mode-badge"),
     scoreValue: document.getElementById("score-value"),
     movesValue: document.getElementById("moves-value"),
     timeValue: document.getElementById("time-value"),
-    cardBackBtn: document.getElementById("card-back-btn"),
-    cardBackModal: document.getElementById("card-back-modal"),
-    closeCardBackBtn: document.getElementById("close-card-back-btn"),
+    themeBtn: document.getElementById("theme-btn"),
+    themeModal: document.getElementById("theme-modal"),
+    closeThemeBtn: document.getElementById("close-theme-btn"),
     cardBackOptions: Array.from(document.querySelectorAll(".card-back-option")),
-    drawModeBtn: document.getElementById("draw-mode-btn"),
+    feltOptions: Array.from(document.querySelectorAll(".felt-option")),
+    statsBtn: document.getElementById("stats-btn"),
+    statsModal: document.getElementById("stats-modal"),
+    closeStatsBtn: document.getElementById("close-stats-btn"),
+    statsTabs: Array.from(document.querySelectorAll(".stats-tab")),
+    statPlayed: document.getElementById("stat-played"),
+    statWon: document.getElementById("stat-won"),
+    statWinrate: document.getElementById("stat-winrate"),
+    statBestScore: document.getElementById("stat-best-score"),
+    statBestTime: document.getElementById("stat-best-time"),
+    statStreak: document.getElementById("stat-streak"),
+    statBestStreak: document.getElementById("stat-best-streak"),
+    resetStatsBtn: document.getElementById("reset-stats-btn"),
+    soundBtn: document.getElementById("sound-btn"),
     fullscreenBtn: document.getElementById("fullscreen-btn"),
     undoBtn: document.getElementById("undo-btn"),
     hintBtn: document.getElementById("hint-btn"),
     autoCompleteBtn: document.getElementById("autocomplete-btn"),
     newGameBtn: document.getElementById("new-game-btn"),
+    newDealModal: document.getElementById("new-deal-modal"),
+    newDealSubtitle: document.getElementById("new-deal-subtitle"),
+    cancelDealBtn: document.getElementById("cancel-deal-btn"),
+    dealDraw1Btn: document.getElementById("deal-draw1-btn"),
+    dealDraw3Btn: document.getElementById("deal-draw3-btn"),
     dragLayer: document.getElementById("drag-layer"),
+    winCanvas: document.getElementById("win-canvas"),
     winModal: document.getElementById("win-modal"),
     winScore: document.getElementById("win-score"),
     winMoves: document.getElementById("win-moves"),
@@ -73,6 +213,188 @@
     playAgainBtn: document.getElementById("play-again-btn"),
   };
 
+  // --- Storage Helpers ---
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      return { ...fallback, ...JSON.parse(raw) };
+    } catch {
+      return fallback;
+    }
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.prefs, JSON.stringify(prefs));
+    } catch {
+      // Ignore storage quota / privacy errors
+    }
+  }
+
+  function saveStats() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.stats, JSON.stringify(stats));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function saveGameState() {
+    try {
+      if (!state.active || state.won) {
+        localStorage.removeItem(STORAGE_KEYS.game);
+        return;
+      }
+      localStorage.setItem(
+        STORAGE_KEYS.game,
+        JSON.stringify({
+          stock: state.stock,
+          waste: state.waste,
+          foundations: state.foundations,
+          tableau: state.tableau,
+          score: state.score,
+          moves: state.moves,
+          drawMode: state.drawMode,
+          deckPasses: state.deckPasses,
+          elapsedSeconds: state.elapsedSeconds,
+          started: state.started,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function tryLoadSavedGame() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.game);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      if (
+        !saved ||
+        !Array.isArray(saved.stock) ||
+        !Array.isArray(saved.waste) ||
+        !Array.isArray(saved.foundations) ||
+        saved.foundations.length !== 4 ||
+        !Array.isArray(saved.tableau) ||
+        saved.tableau.length !== 7
+      ) {
+        return false;
+      }
+      state.stock = saved.stock;
+      state.waste = saved.waste;
+      state.foundations = saved.foundations;
+      state.tableau = saved.tableau;
+      state.score = Number(saved.score) || 0;
+      state.moves = Number(saved.moves) || 0;
+      state.drawMode = saved.drawMode === 3 ? 3 : 1;
+      state.deckPasses = Number(saved.deckPasses) || 1;
+      state.elapsedSeconds = Number(saved.elapsedSeconds) || 0;
+      state.started = Boolean(saved.started);
+      state.won = false;
+      state.active = true;
+      history = [];
+      if (state.started) {
+        startTimerInterval();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // --- Synthesized Web Audio Engine ---
+  const sound = (() => {
+    let ctx = null;
+
+    function getCtx() {
+      if (!prefs.soundEnabled) return null;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!ctx) {
+        ctx = new AudioCtx();
+      }
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      return ctx;
+    }
+
+    function playNoise(duration, filterFreq, gainPeak, delay = 0) {
+      const c = getCtx();
+      if (!c) return;
+      const now = c.currentTime + delay;
+      const bufferSize = Math.max(1, Math.floor(c.sampleRate * duration));
+      const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+      }
+
+      const src = c.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = c.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(filterFreq, now);
+      filter.Q.setValueAtTime(1.2, now);
+
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(gainPeak, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(c.destination);
+      src.start(now);
+      src.stop(now + duration);
+    }
+
+    function playTone(freq, duration, type, gainPeak, delay = 0) {
+      const c = getCtx();
+      if (!c) return;
+      const now = c.currentTime + delay;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    return {
+      deal(delay = 0) {
+        playNoise(0.04, 1700, 0.07, delay);
+      },
+      flip() {
+        playNoise(0.035, 2200, 0.08);
+      },
+      place() {
+        playTone(170, 0.06, "triangle", 0.09);
+        playNoise(0.028, 1100, 0.05);
+      },
+      foundation(rank = 1) {
+        const baseFreq = 440 * Math.pow(2, (rank - 1) / 12);
+        playTone(baseFreq, 0.16, "sine", 0.09);
+        playTone(baseFreq * 1.5, 0.14, "triangle", 0.04, 0.03);
+      },
+      win() {
+        const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+        notes.forEach((n, idx) => {
+          playTone(n, 0.28, "triangle", 0.1, idx * 0.09);
+        });
+      },
+    };
+  })();
+
+  // --- Deck & Game Rules ---
   function createDeck() {
     const deck = [];
     for (const suit of SUITS) {
@@ -125,6 +447,17 @@
     }
   }
 
+  function startTimerInterval() {
+    stopTimer();
+    timerId = setInterval(() => {
+      state.elapsedSeconds += 1;
+      dom.timeValue.textContent = formatTime(state.elapsedSeconds);
+      if (state.elapsedSeconds % 5 === 0) {
+        saveGameState();
+      }
+    }, 1000);
+  }
+
   function stopAutoComplete() {
     if (autoCompleteId !== null) {
       clearInterval(autoCompleteId);
@@ -137,6 +470,44 @@
       clearTimeout(autoAceTimeoutId);
       autoAceTimeoutId = null;
     }
+  }
+
+  function stopDealAnimation() {
+    if (dealFinishTimeoutId !== null) {
+      clearTimeout(dealFinishTimeoutId);
+      dealFinishTimeoutId = null;
+    }
+    dealAnimActive = false;
+  }
+
+  function getStatsBucket(mode = state.drawMode) {
+    return mode === 3 ? stats.draw3 : stats.draw1;
+  }
+
+  function recordNewGameStarted(mode) {
+    // If abandoning an unfinished active game, reset that mode's current streak
+    if (state.active && !state.won) {
+      getStatsBucket(state.drawMode).streak = 0;
+    }
+    const bucket = getStatsBucket(mode);
+    bucket.played += 1;
+    saveStats();
+  }
+
+  function recordGameWon() {
+    const bucket = getStatsBucket(state.drawMode);
+    bucket.won += 1;
+    bucket.streak += 1;
+    if (bucket.streak > bucket.bestStreak) {
+      bucket.bestStreak = bucket.streak;
+    }
+    if (state.score > bucket.bestScore) {
+      bucket.bestScore = state.score;
+    }
+    if (bucket.bestTime === null || state.elapsedSeconds < bucket.bestTime) {
+      bucket.bestTime = state.elapsedSeconds;
+    }
+    saveStats();
   }
 
   function findExposedAce() {
@@ -185,19 +556,22 @@
 
     state.foundations[foundationIndex].push(ace);
     state.score += 10;
+    popCardId = ace.id;
+    sound.foundation(1);
 
     if (selected && selected.zone === source.zone && selected.index === source.index) {
       selected = null;
     }
 
     checkWin();
+    saveGameState();
     render();
     return true;
   }
 
   function scheduleAutoMoveAces(delay = 160) {
     stopAutoMoveAces();
-    if (state.won || !findExposedAce()) return;
+    if (state.won || !state.active || !findExposedAce()) return;
     autoAceTimeoutId = setTimeout(() => {
       autoAceTimeoutId = null;
       if (state.won) return;
@@ -210,25 +584,49 @@
   function ensureTimerStarted() {
     if (state.started || state.won) return;
     state.started = true;
-    timerId = setInterval(() => {
-      state.elapsedSeconds += 1;
-      dom.timeValue.textContent = formatTime(state.elapsedSeconds);
-    }, 1000);
+    startTimerInterval();
   }
 
   function formatTime(seconds) {
+    if (seconds === null || seconds === undefined) return "--:--";
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   }
 
-  function startNewGame() {
+  function openNewDealModal(allowCancel) {
+    dom.cancelDealBtn.classList.toggle("hidden", !allowCancel);
+    dom.newDealSubtitle.textContent = allowCancel
+      ? "Starting a new deal will end your current hand. Pick Draw 1 or Draw 3:"
+      : "Choose your draw mode before dealing so your stats stay accurate.";
+
+    dom.dealDraw1Btn.classList.toggle("preferred", prefs.preferredDrawMode === 1);
+    dom.dealDraw3Btn.classList.toggle("preferred", prefs.preferredDrawMode === 3);
+    dom.newDealModal.classList.remove("hidden");
+  }
+
+  function closeNewDealModal() {
+    dom.newDealModal.classList.add("hidden");
+  }
+
+  function startNewGame(chosenDrawMode) {
     stopTimer();
     stopAutoComplete();
     stopAutoMoveAces();
+    stopDealAnimation();
+    stopWinCelebration();
+    closeNewDealModal();
+
+    const mode = chosenDrawMode === 3 ? 3 : 1;
+    recordNewGameStarted(mode);
+
+    prefs.preferredDrawMode = mode;
+    savePrefs();
+
     selected = null;
     dragState = null;
     history = [];
+    popCardId = null;
 
     const deck = shuffle(createDeck());
     state.stock = [];
@@ -237,10 +635,12 @@
     state.tableau = [[], [], [], [], [], [], []];
     state.score = 0;
     state.moves = 0;
+    state.drawMode = mode;
     state.deckPasses = 1;
     state.elapsedSeconds = 0;
     state.started = false;
     state.won = false;
+    state.active = true;
 
     let cursor = 0;
     for (let col = 0; col < 7; col++) {
@@ -258,8 +658,21 @@
     }
 
     dom.winModal.classList.add("hidden");
+
+    // Trigger quick deal animation + crisp deal audio
+    dealAnimActive = true;
     render();
-    scheduleAutoMoveAces(220);
+    for (let i = 0; i < 8; i++) {
+      sound.deal(i * 0.055);
+    }
+
+    saveGameState();
+
+    dealFinishTimeoutId = setTimeout(() => {
+      dealFinishTimeoutId = null;
+      dealAnimActive = false;
+      scheduleAutoMoveAces(120);
+    }, 620);
   }
 
   function canMoveToFoundation(cards, foundationIndex) {
@@ -323,6 +736,7 @@
   function executeMove(source, target) {
     if (!canMove(source, target)) return false;
 
+    stopDealAnimation();
     ensureTimerStarted();
     pushHistory();
 
@@ -340,6 +754,8 @@
       if (source.zone === "waste" || source.zone === "tableau") {
         state.score += 10;
       }
+      popCardId = movedCards[0].id;
+      sound.foundation(movedCards[0].rank);
     } else if (target.zone === "tableau") {
       state.tableau[target.index].push(...movedCards);
       if (source.zone === "waste") {
@@ -347,6 +763,8 @@
       } else if (source.zone === "foundation") {
         state.score = Math.max(0, state.score - 15);
       }
+      popCardId = null;
+      sound.place();
     }
 
     if (source.zone === "tableau") {
@@ -360,6 +778,7 @@
     state.moves += 1;
     selected = null;
     checkWin();
+    saveGameState();
     render();
     scheduleAutoMoveAces(160);
     return true;
@@ -374,7 +793,8 @@
   }
 
   function drawFromStock() {
-    if (state.won) return;
+    if (!state.active || state.won) return;
+    stopDealAnimation();
     stopAutoComplete();
     selected = null;
 
@@ -389,6 +809,9 @@
       }
       state.deckPasses += 1;
       state.moves += 1;
+      popCardId = null;
+      sound.deal();
+      saveGameState();
       render();
       return;
     }
@@ -396,12 +819,17 @@
     ensureTimerStarted();
     pushHistory();
     const count = Math.min(state.drawMode, state.stock.length);
+    let lastCard = null;
     for (let i = 0; i < count; i++) {
       const card = state.stock.pop();
       card.faceUp = true;
       state.waste.push(card);
+      lastCard = card;
     }
+    popCardId = lastCard ? lastCard.id : null;
+    sound.flip();
     state.moves += 1;
+    saveGameState();
     render();
     scheduleAutoMoveAces(160);
   }
@@ -410,6 +838,7 @@
     if (history.length === 0) return;
     stopAutoComplete();
     stopAutoMoveAces();
+    stopDealAnimation();
     const prev = history.pop();
     state.stock = prev.stock;
     state.waste = prev.waste;
@@ -420,7 +849,10 @@
     state.deckPasses = prev.deckPasses;
     state.won = false;
     selected = null;
+    popCardId = null;
     dom.winModal.classList.add("hidden");
+    sound.flip();
+    saveGameState();
     render();
     scheduleAutoMoveAces(220);
   }
@@ -437,7 +869,7 @@
   }
 
   function isAutoCompleteAvailable() {
-    if (state.won) return false;
+    if (!state.active || state.won) return false;
     if (state.stock.length > 0 || state.waste.length > 0) return false;
     return state.tableau.every((pile) => pile.every((card) => card.faceUp));
   }
@@ -473,24 +905,168 @@
       if (state.won) {
         stopAutoComplete();
       }
-    }, 80);
+    }, 85);
   }
 
   function checkWin() {
     const totalFoundationCards = state.foundations.reduce((sum, pile) => sum + pile.length, 0);
-    if (totalFoundationCards === 52) {
+    if (totalFoundationCards === 52 && !state.won) {
       state.won = true;
       stopTimer();
       stopAutoComplete();
+      stopAutoMoveAces();
+      recordGameWon();
+      saveGameState();
+      sound.win();
+
       dom.winScore.textContent = String(state.score);
       dom.winMoves.textContent = String(state.moves);
       dom.winTime.textContent = formatTime(state.elapsedSeconds);
       dom.winModal.classList.remove("hidden");
+      startWinCelebration();
     }
   }
 
+  // --- Classic Bouncing Cards Win Celebration ---
+  function startWinCelebration() {
+    stopWinCelebration();
+    const canvas = dom.winCanvas;
+    canvas.classList.remove("hidden");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const cardWidth = Math.max(66, Math.min(104, width * 0.08));
+    const cardHeight = cardWidth * 1.4;
+    const origins = dom.foundationPiles.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left, y: r.top };
+    });
+
+    const deckQueue = [];
+    for (let rank = 13; rank >= 1; rank--) {
+      for (let f = 0; f < 4; f++) {
+        const suit = SUITS[f];
+        deckQueue.push({
+          rank: RANK_LABELS[rank],
+          symbol: suit.symbol,
+          color: suit.color === "red" ? "#c92535" : "#1b222c",
+          origin: origins[f] || { x: width * 0.5, y: 120 },
+        });
+      }
+    }
+
+    const activeCards = [];
+    let launchIdx = 0;
+
+    function launchNext() {
+      if (launchIdx >= deckQueue.length) {
+        launchIdx = 0;
+      }
+      const item = deckQueue[launchIdx++];
+      const vx = (Math.random() < 0.5 ? -1 : 1) * (2.6 + Math.random() * 4.2);
+      const vy = -(3.2 + Math.random() * 4.5);
+      activeCards.push({
+        x: item.origin.x,
+        y: item.origin.y,
+        vx,
+        vy,
+        rank: item.rank,
+        symbol: item.symbol,
+        color: item.color,
+      });
+    }
+
+    function drawCardFace(c) {
+      const r = 8;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(c.x + r, c.y);
+      ctx.lineTo(c.x + cardWidth - r, c.y);
+      ctx.quadraticCurveTo(c.x + cardWidth, c.y, c.x + cardWidth, c.y + r);
+      ctx.lineTo(c.x + cardWidth, c.y + cardHeight - r);
+      ctx.quadraticCurveTo(c.x + cardWidth, c.y + cardHeight, c.x + cardWidth - r, c.y + cardHeight);
+      ctx.lineTo(c.x + r, c.y + cardHeight);
+      ctx.quadraticCurveTo(c.x, c.y + cardHeight, c.x, c.y + cardHeight - r);
+      ctx.lineTo(c.x, c.y + r);
+      ctx.quadraticCurveTo(c.x, c.y, c.x + r, c.y);
+      ctx.closePath();
+
+      ctx.fillStyle = "#fcfcfa";
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "#9aa3ad";
+      ctx.stroke();
+
+      ctx.fillStyle = c.color;
+      ctx.font = `700 ${Math.round(cardWidth * 0.2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(c.rank, c.x + 7, c.y + 6);
+      ctx.fillText(c.symbol, c.x + 7, c.y + 6 + cardWidth * 0.21);
+
+      ctx.font = `${Math.round(cardWidth * 0.44)}px serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(c.symbol, c.x + cardWidth / 2, c.y + cardHeight / 2 + 4);
+      ctx.restore();
+    }
+
+    launchNext();
+    winLaunchIntervalId = setInterval(() => {
+      if (activeCards.length < 18) {
+        launchNext();
+      }
+    }, 260);
+
+    function step() {
+      for (let i = activeCards.length - 1; i >= 0; i--) {
+        const c = activeCards[i];
+        c.x += c.vx;
+        c.y += c.vy;
+        c.vy += 0.46;
+
+        if (c.y + cardHeight > height) {
+          c.y = height - cardHeight;
+          c.vy = -Math.abs(c.vy) * 0.8;
+          if (Math.abs(c.vy) < 1.5) {
+            c.vy = -4;
+          }
+        }
+
+        drawCardFace(c);
+
+        if (c.x < -cardWidth - 20 || c.x > width + 20) {
+          activeCards.splice(i, 1);
+        }
+      }
+      winAnimFrameId = requestAnimationFrame(step);
+    }
+
+    winAnimFrameId = requestAnimationFrame(step);
+  }
+
+  function stopWinCelebration() {
+    if (winAnimFrameId !== null) {
+      cancelAnimationFrame(winAnimFrameId);
+      winAnimFrameId = null;
+    }
+    if (winLaunchIntervalId !== null) {
+      clearInterval(winLaunchIntervalId);
+      winLaunchIntervalId = null;
+    }
+    dom.winCanvas.classList.add("hidden");
+  }
+
+  // --- Hints ---
   function findHint() {
-    // 1. Move any top tableau card to foundation
     for (let col = 0; col < 7; col++) {
       const pile = state.tableau[col];
       if (pile.length === 0) continue;
@@ -502,7 +1078,6 @@
       }
     }
 
-    // 2. Move top waste card to foundation
     if (state.waste.length > 0) {
       const source = { zone: "waste", index: 0, cardIndex: state.waste.length - 1 };
       for (let f = 0; f < 4; f++) {
@@ -512,7 +1087,6 @@
       }
     }
 
-    // 3. Move a face-up tableau stack that reveals a face-down card or frees a column usefully
     for (let col = 0; col < 7; col++) {
       const pile = state.tableau[col];
       const firstFaceUp = pile.findIndex((c) => c.faceUp);
@@ -522,7 +1096,6 @@
 
       for (let dest = 0; dest < 7; dest++) {
         if (dest === col) continue;
-        // Skip moving a King from the base of a column to another empty column
         if (firstFaceUp === 0 && card.rank === 13 && state.tableau[dest].length === 0) {
           continue;
         }
@@ -532,7 +1105,6 @@
       }
     }
 
-    // 4. Move top waste card to tableau
     if (state.waste.length > 0) {
       const source = { zone: "waste", index: 0, cardIndex: state.waste.length - 1 };
       for (let dest = 0; dest < 7; dest++) {
@@ -542,7 +1114,6 @@
       }
     }
 
-    // 5. Draw or recycle stock
     if (state.stock.length > 0 || canRecycleStock()) {
       return { source: { zone: "stock", index: 0 }, target: null };
     }
@@ -601,6 +1172,32 @@
     return null;
   }
 
+  // --- Traditional Card Face Rendering ---
+  function buildCardCenterMarkup(card) {
+    const rankLabel = RANK_LABELS[card.rank];
+    if (card.rank === 1) {
+      return `<div class="card-ace-center" aria-hidden="true">${card.symbol}</div>`;
+    }
+    if (card.rank >= 11) {
+      const emblem = COURT_EMBLEMS[card.rank] || "";
+      return `
+        <div class="card-court" aria-hidden="true">
+          <span class="card-court-emblem">${emblem}</span>
+          <span class="card-court-letter">${rankLabel}</span>
+          <span class="card-court-suit">${card.symbol}</span>
+        </div>
+      `;
+    }
+    const coords = PIP_LAYOUTS[card.rank] || [];
+    const pipsHtml = coords
+      .map(
+        ([x, y, flip]) =>
+          `<span class="pip${flip ? " flip" : ""}" style="left:${x}%;top:${y}%">${card.symbol}</span>`
+      )
+      .join("");
+    return `<div class="card-pips" aria-hidden="true">${pipsHtml}</div>`;
+  }
+
   function createCardElement(card, meta) {
     const el = document.createElement("div");
     el.className = `card ${card.faceUp ? `face-up ${card.color}` : "face-down"}`;
@@ -608,6 +1205,10 @@
     el.dataset.zone = meta.zone;
     el.dataset.index = String(meta.index);
     el.dataset.cardIndex = String(meta.cardIndex);
+
+    if (popCardId && card.id === popCardId && meta.interactive !== false) {
+      el.classList.add("pop-in");
+    }
 
     if (card.faceUp) {
       const rankLabel = RANK_LABELS[card.rank];
@@ -617,7 +1218,8 @@
           <span class="card-rank">${rankLabel}</span>
           <span class="card-suit-small">${card.symbol}</span>
         </div>
-        <div class="card-center" aria-hidden="true">${card.symbol}</div>
+        ${buildCardCenterMarkup(card)}
+        <div class="card-mobile-center" aria-hidden="true">${card.symbol}</div>
         <div class="card-corner bottom" aria-hidden="true">
           <span class="card-rank">${rankLabel}</span>
           <span class="card-suit-small">${card.symbol}</span>
@@ -654,10 +1256,10 @@
   }
 
   function render() {
+    dom.modeBadge.textContent = `Draw ${state.drawMode}`;
     dom.scoreValue.textContent = String(state.score);
     dom.movesValue.textContent = String(state.moves);
     dom.timeValue.textContent = formatTime(state.elapsedSeconds);
-    dom.drawModeBtn.textContent = `Draw ${state.drawMode}`;
     dom.undoBtn.disabled = history.length === 0;
     dom.autoCompleteBtn.classList.toggle("hidden", !isAutoCompleteAvailable());
 
@@ -698,7 +1300,7 @@
       dom.stockPile.setAttribute("aria-label", "Stock pile empty: no passes remaining");
       const icon = document.createElement("span");
       icon.className = "stock-empty-icon";
-      icon.textContent = "\u2715";
+      icon.textContent = state.active ? "\u2715" : "";
       dom.stockPile.appendChild(icon);
     }
 
@@ -742,9 +1344,13 @@
     });
 
     // Render Tableau
+    const stockRect = dealAnimActive ? dom.stockPile.getBoundingClientRect() : null;
+    let dealSequence = 0;
+
     dom.tableauPiles.forEach((pileEl, colIndex) => {
       pileEl.innerHTML = "";
       const pile = state.tableau[colIndex];
+      const pileRect = dealAnimActive ? pileEl.getBoundingClientRect() : null;
       let offsetY = 0;
 
       pile.forEach((card, cardIndex) => {
@@ -756,6 +1362,17 @@
         });
         cardEl.style.top = `${offsetY}px`;
         cardEl.style.zIndex = String(cardIndex + 1);
+
+        if (dealAnimActive && stockRect && pileRect) {
+          const dx = Math.round(stockRect.left - pileRect.left);
+          const dy = Math.round(stockRect.top - (pileRect.top + offsetY));
+          cardEl.classList.add("dealing");
+          cardEl.style.setProperty("--deal-x", `${dx}px`);
+          cardEl.style.setProperty("--deal-y", `${dy}px`);
+          cardEl.style.setProperty("--deal-delay", `${dealSequence * 16}ms`);
+          dealSequence += 1;
+        }
+
         pileEl.appendChild(cardEl);
         offsetY += card.faceUp ? faceUpStep : faceDownStep;
       });
@@ -763,10 +1380,13 @@
       const lastStep = pile.length > 0 ? (pile[pile.length - 1].faceUp ? faceUpStep : faceDownStep) : 0;
       pileEl.style.minHeight = `${Math.max(cardHeight, offsetY - lastStep + cardHeight)}px`;
     });
+
+    popCardId = null;
   }
 
+  // --- Pointer Drag & Click ---
   function handleCardPointerDown(event, meta, card) {
-    if (event.button !== 0 || state.won) return;
+    if (event.button !== 0 || state.won || !state.active) return;
     event.preventDefault();
     stopAutoComplete();
 
@@ -811,7 +1431,7 @@
         cardIndex: dragState.source.cardIndex + idx,
         interactive: false,
       });
-      clone.classList.remove("selected");
+      clone.classList.remove("selected", "pop-in");
       clone.style.top = `${idx * faceUpStep}px`;
       clone.style.zIndex = String(idx + 1);
       stackEl.appendChild(clone);
@@ -821,7 +1441,6 @@
     dom.dragLayer.appendChild(stackEl);
     dragState.stackEl = stackEl;
 
-    // Dim original source cards
     if (dragState.source.zone === "tableau") {
       const pileEl = dom.tableauPiles[dragState.source.index];
       pileEl.querySelectorAll(".card").forEach((el) => {
@@ -983,7 +1602,7 @@
   }
 
   function handlePileClick(zone, index) {
-    if (!selected || state.won) return;
+    if (!selected || state.won || !state.active) return;
     if (executeMove(selected, { zone, index })) {
       return;
     }
@@ -991,61 +1610,56 @@
     render();
   }
 
-  // Event bindings
-  dom.stockPile.addEventListener("click", () => drawFromStock());
-  dom.stockPile.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      drawFromStock();
-    }
-  });
-
-  dom.foundationPiles.forEach((pileEl, index) => {
-    pileEl.addEventListener("click", (e) => {
-      if (e.target === pileEl) {
-        handlePileClick("foundation", index);
-      }
-    });
-  });
-
-  dom.tableauPiles.forEach((pileEl, index) => {
-    pileEl.addEventListener("click", (e) => {
-      if (e.target === pileEl) {
-        handlePileClick("tableau", index);
-      }
-    });
-  });
-
-  function setCardBack(backId) {
+  // --- Theme, Sound, Stats, & Fullscreen Controls ---
+  function setCardBack(backId, persist = true) {
     document.body.dataset.cardBack = backId;
     dom.cardBackOptions.forEach((btn) => {
       const isSelected = btn.dataset.back === backId;
       btn.classList.toggle("active", isSelected);
       btn.setAttribute("aria-pressed", String(isSelected));
     });
-  }
-
-  function openCardBackModal() {
-    dom.cardBackModal.classList.remove("hidden");
-  }
-
-  function closeCardBackModal() {
-    dom.cardBackModal.classList.add("hidden");
-  }
-
-  dom.cardBackBtn.addEventListener("click", openCardBackModal);
-  dom.closeCardBackBtn.addEventListener("click", closeCardBackModal);
-  dom.cardBackModal.addEventListener("click", (e) => {
-    if (e.target === dom.cardBackModal) {
-      closeCardBackModal();
+    if (persist) {
+      prefs.cardBack = backId;
+      savePrefs();
     }
-  });
-  dom.cardBackOptions.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setCardBack(btn.dataset.back);
-      closeCardBackModal();
+  }
+
+  function setFeltTheme(feltId, persist = true) {
+    document.body.dataset.feltTheme = feltId;
+    dom.feltOptions.forEach((btn) => {
+      const isSelected = btn.dataset.felt === feltId;
+      btn.classList.toggle("active", isSelected);
+      btn.setAttribute("aria-pressed", String(isSelected));
     });
-  });
+    if (persist) {
+      prefs.feltTheme = feltId;
+      savePrefs();
+    }
+  }
+
+  function updateSoundButton() {
+    dom.soundBtn.textContent = prefs.soundEnabled ? "Sound: On" : "Sound: Off";
+    dom.soundBtn.setAttribute("aria-pressed", String(prefs.soundEnabled));
+  }
+
+  function renderStatsModal() {
+    const bucket = activeStatsTab === "draw3" ? stats.draw3 : stats.draw1;
+    const rate = bucket.played > 0 ? Math.round((bucket.won / bucket.played) * 100) : 0;
+
+    dom.statsTabs.forEach((tab) => {
+      const isActive = tab.dataset.statsTab === activeStatsTab;
+      tab.classList.toggle("active", isActive);
+      tab.setAttribute("aria-selected", String(isActive));
+    });
+
+    dom.statPlayed.textContent = String(bucket.played);
+    dom.statWon.textContent = String(bucket.won);
+    dom.statWinrate.textContent = `${rate}%`;
+    dom.statBestScore.textContent = String(bucket.bestScore);
+    dom.statBestTime.textContent = formatTime(bucket.bestTime);
+    dom.statStreak.textContent = String(bucket.streak);
+    dom.statBestStreak.textContent = String(bucket.bestStreak);
+  }
 
   function isFullscreen() {
     return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
@@ -1073,6 +1687,79 @@
     }
   }
 
+  // --- Event Bindings ---
+  dom.stockPile.addEventListener("click", () => drawFromStock());
+  dom.stockPile.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      drawFromStock();
+    }
+  });
+
+  dom.foundationPiles.forEach((pileEl, index) => {
+    pileEl.addEventListener("click", (e) => {
+      if (e.target === pileEl) {
+        handlePileClick("foundation", index);
+      }
+    });
+  });
+
+  dom.tableauPiles.forEach((pileEl, index) => {
+    pileEl.addEventListener("click", (e) => {
+      if (e.target === pileEl) {
+        handlePileClick("tableau", index);
+      }
+    });
+  });
+
+  // Themes modal
+  dom.themeBtn.addEventListener("click", () => dom.themeModal.classList.remove("hidden"));
+  dom.closeThemeBtn.addEventListener("click", () => dom.themeModal.classList.add("hidden"));
+  dom.themeModal.addEventListener("click", (e) => {
+    if (e.target === dom.themeModal) dom.themeModal.classList.add("hidden");
+  });
+  dom.cardBackOptions.forEach((btn) => {
+    btn.addEventListener("click", () => setCardBack(btn.dataset.back));
+  });
+  dom.feltOptions.forEach((btn) => {
+    btn.addEventListener("click", () => setFeltTheme(btn.dataset.felt));
+  });
+
+  // Stats modal
+  dom.statsBtn.addEventListener("click", () => {
+    activeStatsTab = state.drawMode === 3 ? "draw3" : "draw1";
+    renderStatsModal();
+    dom.statsModal.classList.remove("hidden");
+  });
+  dom.closeStatsBtn.addEventListener("click", () => dom.statsModal.classList.add("hidden"));
+  dom.statsModal.addEventListener("click", (e) => {
+    if (e.target === dom.statsModal) dom.statsModal.classList.add("hidden");
+  });
+  dom.statsTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      activeStatsTab = tab.dataset.statsTab;
+      renderStatsModal();
+    });
+  });
+  dom.resetStatsBtn.addEventListener("click", () => {
+    const label = activeStatsTab === "draw3" ? "Draw 3" : "Draw 1";
+    if (!window.confirm(`Reset all saved ${label} statistics?`)) return;
+    stats[activeStatsTab] = defaultModeStats();
+    saveStats();
+    renderStatsModal();
+  });
+
+  // Sound toggle
+  dom.soundBtn.addEventListener("click", () => {
+    prefs.soundEnabled = !prefs.soundEnabled;
+    savePrefs();
+    updateSoundButton();
+    if (prefs.soundEnabled) {
+      sound.flip();
+    }
+  });
+
+  // Fullscreen
   if (
     !document.documentElement.requestFullscreen &&
     !document.documentElement.webkitRequestFullscreen
@@ -1091,21 +1778,43 @@
     updateFullscreenButton();
   }
 
-  dom.newGameBtn.addEventListener("click", startNewGame);
-  dom.playAgainBtn.addEventListener("click", startNewGame);
+  // New Deal modal
+  dom.newGameBtn.addEventListener("click", () => openNewDealModal(state.active && !state.won));
+  dom.playAgainBtn.addEventListener("click", () => {
+    dom.winModal.classList.add("hidden");
+    stopWinCelebration();
+    openNewDealModal(false);
+  });
+  dom.cancelDealBtn.addEventListener("click", closeNewDealModal);
+  dom.newDealModal.addEventListener("click", (e) => {
+    if (e.target === dom.newDealModal && !dom.cancelDealBtn.classList.contains("hidden")) {
+      closeNewDealModal();
+    }
+  });
+  dom.dealDraw1Btn.addEventListener("click", () => startNewGame(1));
+  dom.dealDraw3Btn.addEventListener("click", () => startNewGame(3));
+
   dom.undoBtn.addEventListener("click", undo);
   dom.hintBtn.addEventListener("click", showHint);
   dom.autoCompleteBtn.addEventListener("click", runAutoComplete);
 
-  dom.drawModeBtn.addEventListener("click", () => {
-    state.drawMode = state.drawMode === 1 ? 3 : 1;
-    startNewGame();
-  });
-
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !dom.cardBackModal.classList.contains("hidden")) {
-      closeCardBackModal();
-      return;
+    if (e.key === "Escape") {
+      if (!dom.themeModal.classList.contains("hidden")) {
+        dom.themeModal.classList.add("hidden");
+        return;
+      }
+      if (!dom.statsModal.classList.contains("hidden")) {
+        dom.statsModal.classList.add("hidden");
+        return;
+      }
+      if (
+        !dom.newDealModal.classList.contains("hidden") &&
+        !dom.cancelDealBtn.classList.contains("hidden")
+      ) {
+        closeNewDealModal();
+        return;
+      }
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
       e.preventDefault();
@@ -1120,7 +1829,18 @@
   });
 
   window.addEventListener("resize", () => render());
+  window.addEventListener("beforeunload", () => saveGameState());
 
-  setCardBack("classic");
-  startNewGame();
+  // --- Initial Boot ---
+  setCardBack(prefs.cardBack || "classic", false);
+  setFeltTheme(prefs.feltTheme || "emerald", false);
+  updateSoundButton();
+
+  if (tryLoadSavedGame()) {
+    render();
+    scheduleAutoMoveAces(200);
+  } else {
+    render();
+    openNewDealModal(false);
+  }
 })();

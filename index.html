@@ -6,13 +6,14 @@
   <title>Klondike Solitaire</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
+<body data-card-back="classic" data-felt-theme="emerald">
   <div class="app">
     <header class="topbar">
       <div class="brand">
         <span class="brand-suit" aria-hidden="true">&#9824;</span>
         <h1>Solitaire</h1>
-        <span class="version-tag">v1.01</span>
+        <span class="version-tag">v1.1</span>
+        <span id="mode-badge" class="mode-badge" title="Current draw mode">Draw 1</span>
       </div>
 
       <div class="stats" aria-live="polite">
@@ -31,11 +32,14 @@
       </div>
 
       <div class="controls">
-        <button id="card-back-btn" class="btn btn-secondary" type="button" title="Choose a card back design">
-          Card Back
+        <button id="theme-btn" class="btn btn-secondary" type="button" title="Customize card backs and table felt">
+          Themes
         </button>
-        <button id="draw-mode-btn" class="btn btn-secondary" type="button" title="Switch between Draw 1 and Draw 3">
-          Draw 1
+        <button id="stats-btn" class="btn btn-secondary" type="button" title="View personal statistics">
+          Stats
+        </button>
+        <button id="sound-btn" class="btn btn-secondary" type="button" title="Toggle sound effects" aria-pressed="true">
+          Sound: On
         </button>
         <button id="fullscreen-btn" class="btn btn-secondary" type="button" title="Toggle full screen view">
           Full Screen
@@ -87,36 +91,134 @@
   </div>
 
   <div id="drag-layer" class="drag-layer" aria-hidden="true"></div>
+  <canvas id="win-canvas" class="win-canvas hidden" aria-hidden="true"></canvas>
 
-  <div id="card-back-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="card-back-title">
-    <div class="modal-card modal-card-wide">
+  <!-- New Deal / Mode Picker Modal -->
+  <div id="new-deal-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="new-deal-title">
+    <div class="modal-card modal-card-medium">
       <div class="modal-header">
-        <h2 id="card-back-title">Choose Card Back</h2>
-        <button id="close-card-back-btn" class="btn btn-secondary btn-icon" type="button" aria-label="Close card back picker">&times;</button>
+        <h2 id="new-deal-title">Start New Game</h2>
+        <button id="cancel-deal-btn" class="btn btn-secondary btn-icon hidden" type="button" aria-label="Cancel and return to current game">&times;</button>
       </div>
-      <p class="modal-subtitle">Select a design to preview it live on the table.</p>
-      <div id="card-back-grid" class="card-back-grid">
-        <button class="card-back-option" type="button" data-back="classic" aria-pressed="true">
-          <span class="card-back-preview" data-back="classic"></span>
-          <span class="card-back-name">Classic Blue</span>
+      <p id="new-deal-subtitle" class="modal-subtitle">Choose your draw mode before dealing so your stats stay accurate.</p>
+      <div class="deal-mode-grid">
+        <button id="deal-draw1-btn" class="deal-mode-card" type="button" data-mode="1">
+          <span class="deal-mode-icon" aria-hidden="true">&#9824;</span>
+          <strong class="deal-mode-title">Draw 1</strong>
+          <span class="deal-mode-desc">Flip 1 card at a time &middot; 1 pass through the deck</span>
         </button>
-        <button class="card-back-option" type="button" data-back="cardinals" aria-pressed="false">
-          <span class="card-back-preview" data-back="cardinals"></span>
-          <span class="card-back-name">Winter Cardinals</span>
-        </button>
-        <button class="card-back-option" type="button" data-back="christmas-tree" aria-pressed="false">
-          <span class="card-back-preview" data-back="christmas-tree"></span>
-          <span class="card-back-name">Christmas Tree</span>
-        </button>
-        <button class="card-back-option" type="button" data-back="honeybee-hive" aria-pressed="false">
-          <span class="card-back-preview" data-back="honeybee-hive"></span>
-          <span class="card-back-name">Honeybee Hive</span>
+        <button id="deal-draw3-btn" class="deal-mode-card" type="button" data-mode="3">
+          <span class="deal-mode-icon" aria-hidden="true">&#9829;&#9827;&#9830;</span>
+          <strong class="deal-mode-title">Draw 3</strong>
+          <span class="deal-mode-desc">Flip 3 cards at a time &middot; 3 passes through the deck</span>
         </button>
       </div>
     </div>
   </div>
 
-  <div id="win-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+  <!-- Themes (Card Backs & Table Felt) Modal -->
+  <div id="theme-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="theme-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="theme-title">Themes &amp; Card Backs</h2>
+        <button id="close-theme-btn" class="btn btn-secondary btn-icon" type="button" aria-label="Close themes">&times;</button>
+      </div>
+
+      <div class="theme-section">
+        <h3 class="theme-section-title">Table Felt</h3>
+        <div class="felt-grid">
+          <button class="felt-option" type="button" data-felt="emerald" aria-pressed="true">
+            <span class="felt-swatch" data-felt="emerald"></span>
+            <span class="felt-name">Classic Emerald</span>
+          </button>
+          <button class="felt-option" type="button" data-felt="navy" aria-pressed="false">
+            <span class="felt-swatch" data-felt="navy"></span>
+            <span class="felt-name">Midnight Navy</span>
+          </button>
+          <button class="felt-option" type="button" data-felt="burgundy" aria-pressed="false">
+            <span class="felt-swatch" data-felt="burgundy"></span>
+            <span class="felt-name">Royal Burgundy</span>
+          </button>
+          <button class="felt-option" type="button" data-felt="slate" aria-pressed="false">
+            <span class="felt-swatch" data-felt="slate"></span>
+            <span class="felt-name">Winter Slate</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="theme-section">
+        <h3 class="theme-section-title">Card Back</h3>
+        <div id="card-back-grid" class="card-back-grid">
+          <button class="card-back-option" type="button" data-back="classic" aria-pressed="true">
+            <span class="card-back-preview" data-back="classic"></span>
+            <span class="card-back-name">Classic Blue</span>
+          </button>
+          <button class="card-back-option" type="button" data-back="cardinals" aria-pressed="false">
+            <span class="card-back-preview" data-back="cardinals"></span>
+            <span class="card-back-name">Winter Cardinals</span>
+          </button>
+          <button class="card-back-option" type="button" data-back="christmas-tree" aria-pressed="false">
+            <span class="card-back-preview" data-back="christmas-tree"></span>
+            <span class="card-back-name">Christmas Tree</span>
+          </button>
+          <button class="card-back-option" type="button" data-back="honeybee-hive" aria-pressed="false">
+            <span class="card-back-preview" data-back="honeybee-hive"></span>
+            <span class="card-back-name">Honeybee Hive</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personal Stats Modal -->
+  <div id="stats-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+    <div class="modal-card modal-card-medium">
+      <div class="modal-header">
+        <h2 id="stats-title">Statistics</h2>
+        <button id="close-stats-btn" class="btn btn-secondary btn-icon" type="button" aria-label="Close statistics">&times;</button>
+      </div>
+
+      <div class="stats-tabs" role="tablist" aria-label="Statistics mode filter">
+        <button class="stats-tab active" type="button" role="tab" data-stats-tab="draw1" aria-selected="true">Draw 1</button>
+        <button class="stats-tab" type="button" role="tab" data-stats-tab="draw3" aria-selected="false">Draw 3</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stats-box">
+          <span class="stats-box-label">Played</span>
+          <strong id="stat-played">0</strong>
+        </div>
+        <div class="stats-box">
+          <span class="stats-box-label">Won</span>
+          <strong id="stat-won">0</strong>
+        </div>
+        <div class="stats-box">
+          <span class="stats-box-label">Win Rate</span>
+          <strong id="stat-winrate">0%</strong>
+        </div>
+        <div class="stats-box">
+          <span class="stats-box-label">Best Score</span>
+          <strong id="stat-best-score">0</strong>
+        </div>
+        <div class="stats-box">
+          <span class="stats-box-label">Best Time</span>
+          <strong id="stat-best-time">--:--</strong>
+        </div>
+        <div class="stats-box">
+          <span class="stats-box-label">Streak</span>
+          <strong id="stat-streak">0</strong>
+        </div>
+      </div>
+
+      <div class="modal-footer-actions">
+        <span class="best-streak-note">Best Streak: <strong id="stat-best-streak">0</strong></span>
+        <button id="reset-stats-btn" class="btn btn-secondary btn-small" type="button">Reset Stats</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Win Modal -->
+  <div id="win-modal" class="modal modal-transparent hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
     <div class="modal-card">
       <div class="win-suits" aria-hidden="true">&#9824; &#9829; &#9827; &#9830;</div>
       <h2 id="win-title">You Won!</h2>
