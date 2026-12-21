@@ -196,6 +196,8 @@
     resetStatsBtn: document.getElementById("reset-stats-btn"),
     soundBtn: document.getElementById("sound-btn"),
     fullscreenBtn: document.getElementById("fullscreen-btn"),
+    menuToggleBtn: document.getElementById("menu-toggle-btn"),
+    menuDrawer: document.getElementById("menu-drawer"),
     undoBtn: document.getElementById("undo-btn"),
     hintBtn: document.getElementById("hint-btn"),
     autoCompleteBtn: document.getElementById("autocomplete-btn"),
@@ -1267,14 +1269,19 @@
     return el;
   }
 
+  function isCompactLandscape() {
+    return window.innerWidth > window.innerHeight && window.innerHeight <= 620;
+  }
+
   function getCardOffsets() {
     const cardWidth = dom.stockPile.getBoundingClientRect().width || 100;
+    const compact = isCompactLandscape();
     return {
       cardWidth,
       cardHeight: Math.round(cardWidth * 1.4),
-      faceDownStep: Math.max(8, Math.round(cardWidth * 0.14)),
-      faceUpStep: Math.max(18, Math.round(cardWidth * 0.25)),
-      wasteStep: Math.max(14, Math.round(cardWidth * 0.22)),
+      faceDownStep: Math.max(compact ? 5 : 8, Math.round(cardWidth * (compact ? 0.095 : 0.14))),
+      faceUpStep: Math.max(compact ? 14 : 18, Math.round(cardWidth * (compact ? 0.22 : 0.25))),
+      wasteStep: Math.max(compact ? 12 : 14, Math.round(cardWidth * 0.22)),
     };
   }
 
@@ -1738,6 +1745,38 @@
     });
   });
 
+  // Menu popup (compact landscape)
+  function closeMenuDrawer() {
+    dom.menuDrawer.classList.remove("open");
+    dom.menuToggleBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleMenuDrawer() {
+    const isOpen = dom.menuDrawer.classList.toggle("open");
+    dom.menuToggleBtn.setAttribute("aria-expanded", String(isOpen));
+  }
+
+  dom.menuToggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleMenuDrawer();
+  });
+
+  dom.menuDrawer.addEventListener("click", (e) => {
+    if (e.target.closest("button")) {
+      closeMenuDrawer();
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (
+      dom.menuDrawer.classList.contains("open") &&
+      !dom.menuDrawer.contains(e.target) &&
+      e.target !== dom.menuToggleBtn
+    ) {
+      closeMenuDrawer();
+    }
+  });
+
   // Themes modal
   dom.themeBtn.addEventListener("click", () => dom.themeModal.classList.remove("hidden"));
   dom.closeThemeBtn.addEventListener("click", () => dom.themeModal.classList.add("hidden"));
@@ -1826,6 +1865,10 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (dom.menuDrawer.classList.contains("open")) {
+        closeMenuDrawer();
+        return;
+      }
       if (!dom.themeModal.classList.contains("hidden")) {
         dom.themeModal.classList.add("hidden");
         return;
@@ -1854,7 +1897,16 @@
     }
   });
 
-  window.addEventListener("resize", () => render());
+  window.addEventListener("resize", () => {
+    if (!isCompactLandscape()) {
+      closeMenuDrawer();
+    }
+    render();
+  });
+  window.addEventListener("orientationchange", () => {
+    closeMenuDrawer();
+    setTimeout(render, 120);
+  });
   window.addEventListener("beforeunload", () => saveGameState());
 
   // --- Initial Boot ---

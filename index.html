@@ -12,7 +12,7 @@
       <div class="brand">
         <span class="brand-suit" aria-hidden="true">&#9824;</span>
         <h1>Solitaire</h1>
-        <span class="version-tag">v1.11</span>
+        <span class="version-tag">v1.12</span>
         <span id="mode-badge" class="mode-badge" title="Current draw mode">Draw 1</span>
       </div>
 
@@ -32,29 +32,34 @@
       </div>
 
       <div class="controls">
-        <button id="theme-btn" class="btn btn-secondary" type="button" title="Customize card backs and table felt">
-          Themes
-        </button>
-        <button id="stats-btn" class="btn btn-secondary" type="button" title="View personal statistics">
-          Stats
-        </button>
-        <button id="sound-btn" class="btn btn-secondary" type="button" title="Toggle sound effects" aria-pressed="true">
-          Sound: On
-        </button>
-        <button id="fullscreen-btn" class="btn btn-secondary" type="button" title="Toggle full screen view">
-          Full Screen
-        </button>
+        <div id="menu-drawer" class="controls-menu">
+          <button id="theme-btn" class="btn btn-secondary" type="button" title="Customize card backs and table felt">
+            Themes
+          </button>
+          <button id="stats-btn" class="btn btn-secondary" type="button" title="View personal statistics">
+            Stats
+          </button>
+          <button id="sound-btn" class="btn btn-secondary" type="button" title="Toggle sound effects" aria-pressed="true">
+            Sound: On
+          </button>
+          <button id="fullscreen-btn" class="btn btn-secondary" type="button" title="Toggle full screen view">
+            Full Screen
+          </button>
+          <button id="hint-btn" class="btn btn-secondary" type="button" title="Show a valid move (H)">
+            Hint
+          </button>
+          <button id="new-game-btn" class="btn btn-primary" type="button">
+            New Game
+          </button>
+        </div>
         <button id="undo-btn" class="btn btn-secondary" type="button" title="Undo last move (Ctrl+Z)" disabled>
           Undo
-        </button>
-        <button id="hint-btn" class="btn btn-secondary" type="button" title="Show a valid move (H)">
-          Hint
         </button>
         <button id="autocomplete-btn" class="btn btn-accent hidden" type="button">
           Auto-Complete
         </button>
-        <button id="new-game-btn" class="btn btn-primary" type="button">
-          New Game
+        <button id="menu-toggle-btn" class="btn btn-secondary menu-toggle-btn" type="button" aria-expanded="false" aria-controls="menu-drawer">
+          &#9776; Menu
         </button>
       </div>
     </header>
