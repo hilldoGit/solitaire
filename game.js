@@ -1989,7 +1989,7 @@
   });
 
   window.addEventListener("resize", () => {
-    if (!isCompactLandscape()) {
+    if (window.innerWidth > 680 && !isCompactLandscape()) {
       closeMenuDrawer();
     }
     render();
