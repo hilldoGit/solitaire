@@ -165,6 +165,8 @@
   let dealFinishTimeoutId = null;
   let dealAnimActive = false;
   let popCardId = null;
+  let flipCardIds = new Set();
+  let activeFlight = null;
   let lastClick = { id: null, time: 0 };
   let dragState = null;
   let activeStatsTab = "draw1";
@@ -493,9 +495,58 @@
 
   function stopAutoComplete() {
     if (autoCompleteId !== null) {
-      clearInterval(autoCompleteId);
+      clearTimeout(autoCompleteId);
       autoCompleteId = null;
     }
+  }
+
+  function cancelActiveFlight() {
+    if (!activeFlight) return;
+    clearTimeout(activeFlight.timeoutId);
+    if (activeFlight.el && activeFlight.el.parentElement) {
+      activeFlight.el.remove();
+    }
+    activeFlight = null;
+  }
+
+  function animateCardFlight(card, fromRect, toRect, durationMs, onComplete) {
+    cancelActiveFlight();
+    if (!fromRect || !toRect) {
+      onComplete();
+      return;
+    }
+
+    const clone = createCardElement(card, {
+      zone: "flight",
+      index: 0,
+      cardIndex: 0,
+      interactive: false,
+    });
+    clone.classList.remove("selected", "pop-in", "flip-in", "dealing");
+    clone.classList.add("flying-card");
+    clone.style.left = `${fromRect.left}px`;
+    clone.style.top = `${fromRect.top}px`;
+    clone.style.transform = "translate3d(0, 0, 0) scale(1.04)";
+    clone.style.transition = `transform ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+
+    dom.dragLayer.appendChild(clone);
+
+    const dx = toRect.left - fromRect.left;
+    const dy = toRect.top - fromRect.top;
+
+    // Force initial frame before transitioning
+    clone.getBoundingClientRect();
+    requestAnimationFrame(() => {
+      clone.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1)`;
+    });
+
+    const timeoutId = setTimeout(() => {
+      if (clone.parentElement) clone.remove();
+      activeFlight = null;
+      onComplete();
+    }, durationMs + 24);
+
+    activeFlight = { el: clone, timeoutId };
   }
 
   function stopAutoMoveAces() {
@@ -575,6 +626,7 @@
   }
 
   function moveOneExposedAce() {
+    if (activeFlight) return false;
     const source = findExposedAce();
     if (!source) return false;
     if (
@@ -588,42 +640,56 @@
     const foundationIndex = state.foundations.findIndex((pile) => pile.length === 0);
     if (foundationIndex === -1) return false;
 
+    const sourceEl = findSourceElement(source);
+    const fromRect = sourceEl ? sourceEl.getBoundingClientRect() : null;
+    const toRect = dom.foundationPiles[foundationIndex].getBoundingClientRect();
+
     let ace;
+    let revealedCard = null;
     if (source.zone === "waste") {
       ace = popWasteCard();
     } else {
       ace = state.tableau[source.index].pop();
       const sourcePile = state.tableau[source.index];
       if (sourcePile.length > 0 && !sourcePile[sourcePile.length - 1].faceUp) {
-        sourcePile[sourcePile.length - 1].faceUp = true;
-        state.score += 5;
+        revealedCard = sourcePile[sourcePile.length - 1];
       }
     }
-
-    state.foundations[foundationIndex].push(ace);
-    state.score += 10;
-    popCardId = ace.id;
-    sound.foundation(1);
 
     if (selected && selected.zone === source.zone && selected.index === source.index) {
       selected = null;
     }
 
-    checkWin();
-    saveGameState();
+    // Re-render without the Ace while it flies to the foundation
     render();
+    sound.flip();
+
+    animateCardFlight(ace, fromRect, toRect, 360, () => {
+      if (revealedCard) {
+        revealedCard.faceUp = true;
+        state.score += 5;
+        flipCardIds.add(revealedCard.id);
+      }
+      state.foundations[foundationIndex].push(ace);
+      state.score += 10;
+      popCardId = ace.id;
+      sound.foundation(1);
+      checkWin();
+      saveGameState();
+      render();
+      scheduleAutoMoveAces(480);
+    });
+
     return true;
   }
 
-  function scheduleAutoMoveAces(delay = 160) {
+  function scheduleAutoMoveAces(delay = 440) {
     stopAutoMoveAces();
-    if (state.won || !state.active || !findExposedAce()) return;
+    if (state.won || !state.active || activeFlight || !findExposedAce()) return;
     autoAceTimeoutId = setTimeout(() => {
       autoAceTimeoutId = null;
-      if (state.won) return;
-      if (moveOneExposedAce()) {
-        scheduleAutoMoveAces(160);
-      }
+      if (state.won || activeFlight) return;
+      moveOneExposedAce();
     }, delay);
   }
 
@@ -680,6 +746,7 @@
     stopTimer();
     stopAutoComplete();
     stopAutoMoveAces();
+    cancelActiveFlight();
     stopDealAnimation();
     stopWinCelebration();
     closeNewDealModal();
@@ -743,7 +810,7 @@
     dealFinishTimeoutId = setTimeout(() => {
       dealFinishTimeoutId = null;
       dealAnimActive = false;
-      scheduleAutoMoveAces(120);
+      scheduleAutoMoveAces(520);
     }, 620);
   }
 
@@ -843,6 +910,7 @@
       const sourcePile = state.tableau[source.index];
       if (sourcePile.length > 0 && !sourcePile[sourcePile.length - 1].faceUp) {
         sourcePile[sourcePile.length - 1].faceUp = true;
+        flipCardIds.add(sourcePile[sourcePile.length - 1].id);
         state.score += 5;
       }
     }
@@ -852,7 +920,7 @@
     checkWin();
     saveGameState();
     render();
-    scheduleAutoMoveAces(160);
+    scheduleAutoMoveAces(440);
     return true;
   }
 
@@ -901,21 +969,23 @@
       const card = state.stock.pop();
       card.faceUp = true;
       state.waste.push(card);
+      flipCardIds.add(card.id);
       lastCard = card;
     }
     state.wasteVisibleCount = state.drawMode === 3 ? count : 1;
-    popCardId = lastCard ? lastCard.id : null;
+    popCardId = null;
     sound.flip();
     state.moves += 1;
     saveGameState();
     render();
-    scheduleAutoMoveAces(160);
+    scheduleAutoMoveAces(460);
   }
 
   function undo() {
     if (history.length === 0) return;
     stopAutoComplete();
     stopAutoMoveAces();
+    cancelActiveFlight();
     stopDealAnimation();
     const prev = history.pop();
     state.stock = prev.stock;
@@ -933,7 +1003,7 @@
     sound.flip();
     saveGameState();
     render();
-    scheduleAutoMoveAces(220);
+    scheduleAutoMoveAces(520);
   }
 
   function tryAutoMoveToFoundation(source) {
@@ -954,9 +1024,15 @@
   }
 
   function runAutoComplete() {
-    if (!isAutoCompleteAvailable() || autoCompleteId !== null) return;
+    if (!isAutoCompleteAvailable() || autoCompleteId !== null || activeFlight) return;
     selected = null;
-    autoCompleteId = setInterval(() => {
+
+    function stepAutoComplete() {
+      if (state.won) {
+        stopAutoComplete();
+        return;
+      }
+
       let bestMove = null;
       for (let col = 0; col < 7; col++) {
         const pile = state.tableau[col];
@@ -966,6 +1042,7 @@
           if (canMoveToFoundation([card], f)) {
             if (!bestMove || card.rank < bestMove.rank) {
               bestMove = {
+                card,
                 rank: card.rank,
                 source: { zone: "tableau", index: col, cardIndex: pile.length - 1 },
                 target: { zone: "foundation", index: f },
@@ -975,16 +1052,38 @@
         }
       }
 
-      if (bestMove) {
-        executeMove(bestMove.source, bestMove.target);
-      } else {
+      if (!bestMove) {
         stopAutoComplete();
+        return;
       }
 
-      if (state.won) {
-        stopAutoComplete();
-      }
-    }, 85);
+      const sourceEl = findSourceElement(bestMove.source);
+      const fromRect = sourceEl ? sourceEl.getBoundingClientRect() : null;
+      const toRect = dom.foundationPiles[bestMove.target.index].getBoundingClientRect();
+
+      pushHistory();
+      const moved = state.tableau[bestMove.source.index].pop();
+      render();
+      sound.flip();
+
+      animateCardFlight(moved, fromRect, toRect, 220, () => {
+        state.foundations[bestMove.target.index].push(moved);
+        state.score += 10;
+        state.moves += 1;
+        popCardId = moved.id;
+        sound.foundation(moved.rank);
+        checkWin();
+        saveGameState();
+        render();
+        if (!state.won) {
+          autoCompleteId = setTimeout(stepAutoComplete, 60);
+        } else {
+          stopAutoComplete();
+        }
+      });
+    }
+
+    stepAutoComplete();
   }
 
   function checkWin() {
@@ -1288,6 +1387,9 @@
     if (popCardId && card.id === popCardId && meta.interactive !== false) {
       el.classList.add("pop-in");
     }
+    if (flipCardIds.has(card.id) && meta.interactive !== false) {
+      el.classList.add("flip-in");
+    }
 
     if (card.faceUp) {
       const rankLabel = RANK_LABELS[card.rank];
@@ -1330,12 +1432,16 @@
   function getCardOffsets() {
     const cardWidth = dom.stockPile.getBoundingClientRect().width || 100;
     const compact = isCompactLandscape();
+    const smallMobile = window.innerWidth <= 680 || (compact && window.innerHeight <= 540);
     return {
       cardWidth,
       cardHeight: Math.round(cardWidth * 1.4),
       faceDownStep: Math.max(compact ? 5 : 8, Math.round(cardWidth * (compact ? 0.095 : 0.14))),
-      faceUpStep: Math.max(compact ? 18 : 24, Math.round(cardWidth * (compact ? 0.27 : 0.30))),
-      wasteStep: Math.max(compact ? 14 : 18, Math.round(cardWidth * 0.25)),
+      faceUpStep: Math.max(
+        smallMobile ? 22 : 24,
+        Math.round(cardWidth * (smallMobile ? 0.39 : 0.3))
+      ),
+      wasteStep: Math.max(compact ? 16 : 18, Math.round(cardWidth * 0.28)),
     };
   }
 
@@ -1483,6 +1589,7 @@
     });
 
     popCardId = null;
+    flipCardIds.clear();
   }
 
   // --- Pointer Drag & Click ---
