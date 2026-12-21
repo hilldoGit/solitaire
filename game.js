@@ -263,6 +263,7 @@
           wasteVisibleCount: state.wasteVisibleCount,
           elapsedSeconds: state.elapsedSeconds,
           started: state.started,
+          history: history.slice(-50),
         })
       );
     } catch {
@@ -286,6 +287,15 @@
       ) {
         return false;
       }
+      const totalCards =
+        saved.stock.length +
+        saved.waste.length +
+        saved.foundations.reduce((sum, p) => sum + p.length, 0) +
+        saved.tableau.reduce((sum, p) => sum + p.length, 0);
+      if (totalCards !== 52) {
+        localStorage.removeItem(STORAGE_KEYS.game);
+        return false;
+      }
       state.stock = saved.stock;
       state.waste = saved.waste;
       state.foundations = saved.foundations;
@@ -302,8 +312,8 @@
       state.started = Boolean(saved.started);
       state.won = false;
       state.active = true;
-      history = [];
-      if (state.started) {
+      history = Array.isArray(saved.history) ? saved.history : [];
+      if (state.started && document.visibilityState === "visible") {
         startTimerInterval();
       }
       return true;
@@ -1908,6 +1918,15 @@
     setTimeout(render, 120);
   });
   window.addEventListener("beforeunload", () => saveGameState());
+  window.addEventListener("pagehide", () => saveGameState());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      stopTimer();
+      saveGameState();
+    } else if (state.active && state.started && !state.won) {
+      startTimerInterval();
+    }
+  });
 
   // --- Initial Boot ---
   setCardBack(prefs.cardBack || "classic", false);
