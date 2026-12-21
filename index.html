@@ -12,7 +12,7 @@
       <div class="brand">
         <span class="brand-suit" aria-hidden="true">&#9824;</span>
         <h1>Solitaire</h1>
-        <span class="version-tag">v1.14</span>
+        <span class="version-tag">v1.15</span>
         <span id="mode-badge" class="mode-badge" title="Current draw mode">Draw 1</span>
       </div>
 
@@ -110,13 +110,33 @@
         <button id="deal-draw1-btn" class="deal-mode-card" type="button" data-mode="1">
           <span class="deal-mode-icon" aria-hidden="true">&#9824;</span>
           <strong class="deal-mode-title">Draw 1</strong>
-          <span class="deal-mode-desc">Flip 1 card at a time &middot; 1 pass through the deck</span>
+          <span id="deal-draw1-desc" class="deal-mode-desc">Flip 1 card at a time &middot; 1 pass through the deck</span>
         </button>
         <button id="deal-draw3-btn" class="deal-mode-card" type="button" data-mode="3">
           <span class="deal-mode-icon" aria-hidden="true">&#9829;&#9827;&#9830;</span>
           <strong class="deal-mode-title">Draw 3</strong>
-          <span class="deal-mode-desc">Flip 3 cards at a time &middot; 3 passes through the deck</span>
+          <span id="deal-draw3-desc" class="deal-mode-desc">Flip 3 cards at a time &middot; 3 passes through the deck</span>
         </button>
+      </div>
+      <label class="deal-option-toggle" for="unlimited-passes-checkbox">
+        <input id="unlimited-passes-checkbox" type="checkbox" />
+        <span class="deal-option-text">
+          <strong>Unlimited Passes Through Deck</strong>
+          <small>Tracked in its own separate stats category</small>
+        </span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Deck Exhausted Prompt Modal -->
+  <div id="exhausted-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="exhausted-title">
+    <div class="modal-card">
+      <div class="win-suits" aria-hidden="true">&#9824;</div>
+      <h2 id="exhausted-title">Start New Game?</h2>
+      <p class="win-subtitle">You've reached the deck pass limit. Would you like to deal a new hand?</p>
+      <div class="prompt-actions">
+        <button id="exhausted-cancel-btn" class="btn btn-secondary" type="button">Keep Playing</button>
+        <button id="exhausted-new-game-btn" class="btn btn-primary" type="button">Start New Game</button>
       </div>
     </div>
   </div>
@@ -186,6 +206,7 @@
       <div class="stats-tabs" role="tablist" aria-label="Statistics mode filter">
         <button class="stats-tab active" type="button" role="tab" data-stats-tab="draw1" aria-selected="true">Draw 1</button>
         <button class="stats-tab" type="button" role="tab" data-stats-tab="draw3" aria-selected="false">Draw 3</button>
+        <button class="stats-tab" type="button" role="tab" data-stats-tab="unlimited" aria-selected="false">Unlimited</button>
       </div>
 
       <div class="stats-grid">

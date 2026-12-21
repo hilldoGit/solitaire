@@ -128,14 +128,17 @@
     feltTheme: "emerald",
     soundEnabled: true,
     preferredDrawMode: 1,
+    preferredUnlimitedPasses: false,
   });
 
   const stats = loadJson(STORAGE_KEYS.stats, {
     draw1: defaultModeStats(),
     draw3: defaultModeStats(),
+    unlimited: defaultModeStats(),
   });
   if (!stats.draw1) stats.draw1 = defaultModeStats();
   if (!stats.draw3) stats.draw3 = defaultModeStats();
+  if (!stats.unlimited) stats.unlimited = defaultModeStats();
 
   const state = {
     stock: [],
@@ -145,6 +148,7 @@
     score: 0,
     moves: 0,
     drawMode: prefs.preferredDrawMode === 3 ? 3 : 1,
+    unlimitedPasses: Boolean(prefs.preferredUnlimitedPasses),
     deckPasses: 1,
     wasteVisibleCount: 0,
     elapsedSeconds: 0,
@@ -207,6 +211,12 @@
     cancelDealBtn: document.getElementById("cancel-deal-btn"),
     dealDraw1Btn: document.getElementById("deal-draw1-btn"),
     dealDraw3Btn: document.getElementById("deal-draw3-btn"),
+    dealDraw1Desc: document.getElementById("deal-draw1-desc"),
+    dealDraw3Desc: document.getElementById("deal-draw3-desc"),
+    unlimitedPassesCheckbox: document.getElementById("unlimited-passes-checkbox"),
+    exhaustedModal: document.getElementById("exhausted-modal"),
+    exhaustedCancelBtn: document.getElementById("exhausted-cancel-btn"),
+    exhaustedNewGameBtn: document.getElementById("exhausted-new-game-btn"),
     dragLayer: document.getElementById("drag-layer"),
     winCanvas: document.getElementById("win-canvas"),
     winModal: document.getElementById("win-modal"),
@@ -259,6 +269,7 @@
           score: state.score,
           moves: state.moves,
           drawMode: state.drawMode,
+          unlimitedPasses: state.unlimitedPasses,
           deckPasses: state.deckPasses,
           wasteVisibleCount: state.wasteVisibleCount,
           elapsedSeconds: state.elapsedSeconds,
@@ -303,6 +314,7 @@
       state.score = Number(saved.score) || 0;
       state.moves = Number(saved.moves) || 0;
       state.drawMode = saved.drawMode === 3 ? 3 : 1;
+      state.unlimitedPasses = Boolean(saved.unlimitedPasses);
       state.deckPasses = Number(saved.deckPasses) || 1;
       state.wasteVisibleCount =
         typeof saved.wasteVisibleCount === "number"
@@ -499,22 +511,23 @@
     dealAnimActive = false;
   }
 
-  function getStatsBucket(mode = state.drawMode) {
+  function getStatsBucket(mode = state.drawMode, unlimited = state.unlimitedPasses) {
+    if (unlimited) return stats.unlimited;
     return mode === 3 ? stats.draw3 : stats.draw1;
   }
 
-  function recordNewGameStarted(mode) {
+  function recordNewGameStarted(mode, unlimited) {
     // If abandoning an unfinished active game, reset that mode's current streak
     if (state.active && !state.won) {
-      getStatsBucket(state.drawMode).streak = 0;
+      getStatsBucket(state.drawMode, state.unlimitedPasses).streak = 0;
     }
-    const bucket = getStatsBucket(mode);
+    const bucket = getStatsBucket(mode, unlimited);
     bucket.played += 1;
     saveStats();
   }
 
   function recordGameWon() {
-    const bucket = getStatsBucket(state.drawMode);
+    const bucket = getStatsBucket(state.drawMode, state.unlimitedPasses);
     bucket.won += 1;
     bucket.streak += 1;
     if (bucket.streak > bucket.bestStreak) {
@@ -625,11 +638,24 @@
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   }
 
+  function updateDealModeDescriptions() {
+    const unlimited = dom.unlimitedPassesCheckbox.checked;
+    dom.dealDraw1Desc.textContent = unlimited
+      ? "Flip 1 card at a time \u00B7 Unlimited passes"
+      : "Flip 1 card at a time \u00B7 1 pass through the deck";
+    dom.dealDraw3Desc.textContent = unlimited
+      ? "Flip 3 cards at a time \u00B7 Unlimited passes"
+      : "Flip 3 cards at a time \u00B7 3 passes through the deck";
+  }
+
   function openNewDealModal(allowCancel) {
     dom.cancelDealBtn.classList.toggle("hidden", !allowCancel);
     dom.newDealSubtitle.textContent = allowCancel
       ? "Starting a new deal will end your current hand. Pick Draw 1 or Draw 3:"
       : "Choose your draw mode before dealing so your stats stay accurate.";
+
+    dom.unlimitedPassesCheckbox.checked = Boolean(prefs.preferredUnlimitedPasses);
+    updateDealModeDescriptions();
 
     dom.dealDraw1Btn.classList.toggle("preferred", prefs.preferredDrawMode === 1);
     dom.dealDraw3Btn.classList.toggle("preferred", prefs.preferredDrawMode === 3);
@@ -640,18 +666,29 @@
     dom.newDealModal.classList.add("hidden");
   }
 
-  function startNewGame(chosenDrawMode) {
+  function openExhaustedModal() {
+    dom.exhaustedModal.classList.remove("hidden");
+  }
+
+  function closeExhaustedModal() {
+    dom.exhaustedModal.classList.add("hidden");
+  }
+
+  function startNewGame(chosenDrawMode, unlimitedPasses = dom.unlimitedPassesCheckbox.checked) {
     stopTimer();
     stopAutoComplete();
     stopAutoMoveAces();
     stopDealAnimation();
     stopWinCelebration();
     closeNewDealModal();
+    closeExhaustedModal();
 
     const mode = chosenDrawMode === 3 ? 3 : 1;
-    recordNewGameStarted(mode);
+    const unlimited = Boolean(unlimitedPasses);
+    recordNewGameStarted(mode, unlimited);
 
     prefs.preferredDrawMode = mode;
+    prefs.preferredUnlimitedPasses = unlimited;
     savePrefs();
 
     selected = null;
@@ -667,6 +704,7 @@
     state.score = 0;
     state.moves = 0;
     state.drawMode = mode;
+    state.unlimitedPasses = unlimited;
     state.deckPasses = 1;
     state.wasteVisibleCount = 0;
     state.elapsedSeconds = 0;
@@ -817,11 +855,12 @@
   }
 
   function getMaxDeckPasses() {
+    if (state.unlimitedPasses) return Infinity;
     return state.drawMode === 3 ? 3 : 1;
   }
 
   function canRecycleStock() {
-    return state.waste.length > 0 && state.deckPasses < getMaxDeckPasses();
+    return state.waste.length > 0 && (state.unlimitedPasses || state.deckPasses < getMaxDeckPasses());
   }
 
   function drawFromStock() {
@@ -831,7 +870,10 @@
     selected = null;
 
     if (state.stock.length === 0) {
-      if (!canRecycleStock()) return;
+      if (!canRecycleStock()) {
+        openExhaustedModal();
+        return;
+      }
       ensureTimerStarted();
       pushHistory();
       while (state.waste.length > 0) {
@@ -1296,7 +1338,9 @@
   }
 
   function render() {
-    dom.modeBadge.textContent = `Draw ${state.drawMode}`;
+    dom.modeBadge.textContent = state.unlimitedPasses
+      ? `Draw ${state.drawMode} \u00B7 \u221E`
+      : `Draw ${state.drawMode}`;
     dom.scoreValue.textContent = String(state.score);
     dom.movesValue.textContent = String(state.moves);
     dom.timeValue.textContent = formatTime(state.elapsedSeconds);
@@ -1306,12 +1350,15 @@
     // Render Stock
     dom.stockPile.innerHTML = "";
     const maxPasses = getMaxDeckPasses();
-    const passesLeft = maxPasses - state.deckPasses;
+    const passesLeft = state.unlimitedPasses ? Infinity : maxPasses - state.deckPasses;
     if (state.stock.length > 0) {
       dom.stockPile.classList.remove("stock-exhausted");
+      dom.stockPile.removeAttribute("title");
       dom.stockPile.setAttribute(
         "aria-label",
-        `Stock pile: ${state.stock.length} cards remaining (pass ${state.deckPasses} of ${maxPasses})`
+        state.unlimitedPasses
+          ? `Stock pile: ${state.stock.length} cards remaining (unlimited passes)`
+          : `Stock pile: ${state.stock.length} cards remaining (pass ${state.deckPasses} of ${maxPasses})`
       );
       const topCard = state.stock[state.stock.length - 1];
       const cardEl = createCardElement(topCard, {
@@ -1323,21 +1370,30 @@
       dom.stockPile.appendChild(cardEl);
     } else if (canRecycleStock()) {
       dom.stockPile.classList.remove("stock-exhausted");
+      dom.stockPile.removeAttribute("title");
       dom.stockPile.setAttribute(
         "aria-label",
-        `Recycle waste pile into stock (${passesLeft} ${passesLeft === 1 ? "pass" : "passes"} remaining)`
+        state.unlimitedPasses
+          ? "Recycle waste pile into stock (unlimited passes)"
+          : `Recycle waste pile into stock (${passesLeft} ${passesLeft === 1 ? "pass" : "passes"} remaining)`
       );
       const icon = document.createElement("span");
       icon.className = "stock-empty-icon";
       icon.textContent = "\u21BB";
       const label = document.createElement("span");
       label.className = "stock-pass-label";
-      label.textContent = `${passesLeft} left`;
+      label.textContent = state.unlimitedPasses ? "\u221E" : `${passesLeft} left`;
       dom.stockPile.appendChild(icon);
       dom.stockPile.appendChild(label);
     } else {
       dom.stockPile.classList.add("stock-exhausted");
-      dom.stockPile.setAttribute("aria-label", "Stock pile empty: no passes remaining");
+      if (state.active) {
+        dom.stockPile.setAttribute("title", "No passes left \u2014 click to start a new game");
+        dom.stockPile.setAttribute("aria-label", "Stock pile exhausted: click to start a new game");
+      } else {
+        dom.stockPile.removeAttribute("title");
+        dom.stockPile.setAttribute("aria-label", "Stock pile empty");
+      }
       const icon = document.createElement("span");
       icon.className = "stock-empty-icon";
       icon.textContent = state.active ? "\u2715" : "";
@@ -1686,7 +1742,12 @@
   }
 
   function renderStatsModal() {
-    const bucket = activeStatsTab === "draw3" ? stats.draw3 : stats.draw1;
+    const bucket =
+      activeStatsTab === "unlimited"
+        ? stats.unlimited
+        : activeStatsTab === "draw3"
+        ? stats.draw3
+        : stats.draw1;
     const rate = bucket.played > 0 ? Math.round((bucket.won / bucket.played) * 100) : 0;
 
     dom.statsTabs.forEach((tab) => {
@@ -1802,7 +1863,7 @@
 
   // Stats modal
   dom.statsBtn.addEventListener("click", () => {
-    activeStatsTab = state.drawMode === 3 ? "draw3" : "draw1";
+    activeStatsTab = state.unlimitedPasses ? "unlimited" : state.drawMode === 3 ? "draw3" : "draw1";
     renderStatsModal();
     dom.statsModal.classList.remove("hidden");
   });
@@ -1817,7 +1878,12 @@
     });
   });
   dom.resetStatsBtn.addEventListener("click", () => {
-    const label = activeStatsTab === "draw3" ? "Draw 3" : "Draw 1";
+    const label =
+      activeStatsTab === "unlimited"
+        ? "Unlimited Passes"
+        : activeStatsTab === "draw3"
+        ? "Draw 3"
+        : "Draw 1";
     if (!window.confirm(`Reset all saved ${label} statistics?`)) return;
     stats[activeStatsTab] = defaultModeStats();
     saveStats();
@@ -1866,8 +1932,19 @@
       closeNewDealModal();
     }
   });
-  dom.dealDraw1Btn.addEventListener("click", () => startNewGame(1));
-  dom.dealDraw3Btn.addEventListener("click", () => startNewGame(3));
+  dom.unlimitedPassesCheckbox.addEventListener("change", updateDealModeDescriptions);
+  dom.dealDraw1Btn.addEventListener("click", () => startNewGame(1, dom.unlimitedPassesCheckbox.checked));
+  dom.dealDraw3Btn.addEventListener("click", () => startNewGame(3, dom.unlimitedPassesCheckbox.checked));
+
+  // Deck Exhausted prompt modal
+  dom.exhaustedCancelBtn.addEventListener("click", closeExhaustedModal);
+  dom.exhaustedModal.addEventListener("click", (e) => {
+    if (e.target === dom.exhaustedModal) closeExhaustedModal();
+  });
+  dom.exhaustedNewGameBtn.addEventListener("click", () => {
+    closeExhaustedModal();
+    openNewDealModal(true);
+  });
 
   dom.undoBtn.addEventListener("click", undo);
   dom.hintBtn.addEventListener("click", showHint);
@@ -1877,6 +1954,10 @@
     if (e.key === "Escape") {
       if (dom.menuDrawer.classList.contains("open")) {
         closeMenuDrawer();
+        return;
+      }
+      if (!dom.exhaustedModal.classList.contains("hidden")) {
+        closeExhaustedModal();
         return;
       }
       if (!dom.themeModal.classList.contains("hidden")) {
