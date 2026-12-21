@@ -474,20 +474,20 @@ body[data-card-back="honeybee-hive"] .card.face-down,
 }
 
 .card-rank {
-  font-size: clamp(0.76rem, 1.35vw, 1.04rem);
+  font-size: clamp(1rem, 2.1vw, 1.38rem);
   font-weight: 800;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
 }
 
 .card-suit-small {
-  font-size: clamp(0.66rem, 1.1vw, 0.88rem);
+  font-size: clamp(0.86rem, 1.7vw, 1.12rem);
   margin-top: 1px;
 }
 
 /* Traditional Pip Layout (2-10) */
 .card-pips {
   position: absolute;
-  inset: 14% 20%;
+  inset: 16% 24%;
   pointer-events: none;
 }
 
@@ -994,6 +994,23 @@ kbd {
     padding: 10px 10px;
   }
 
+  .card-corner.top {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    width: 100%;
+    padding: 0 1px;
+  }
+
+  .card-rank {
+    font-size: clamp(1.05rem, 4.5vw, 1.42rem);
+  }
+
+  .card-suit-small {
+    font-size: clamp(0.92rem, 3.8vw, 1.24rem);
+    margin-top: 0;
+  }
+
   .card-corner.bottom,
   .card-pips,
   .card-court,
@@ -1130,6 +1147,23 @@ kbd {
 }
 
 @media (orientation: landscape) and (max-height: 460px) {
+  .card-corner.top {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    width: 100%;
+    padding: 0 1px;
+  }
+
+  .card-rank {
+    font-size: clamp(0.98rem, 3.8vh, 1.3rem);
+  }
+
+  .card-suit-small {
+    font-size: clamp(0.86rem, 3.2vh, 1.14rem);
+    margin-top: 0;
+  }
+
   .card-corner.bottom,
   .card-pips,
   .card-court,

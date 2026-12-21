@@ -1280,8 +1280,8 @@
       cardWidth,
       cardHeight: Math.round(cardWidth * 1.4),
       faceDownStep: Math.max(compact ? 5 : 8, Math.round(cardWidth * (compact ? 0.095 : 0.14))),
-      faceUpStep: Math.max(compact ? 14 : 18, Math.round(cardWidth * (compact ? 0.22 : 0.25))),
-      wasteStep: Math.max(compact ? 12 : 14, Math.round(cardWidth * 0.22)),
+      faceUpStep: Math.max(compact ? 18 : 24, Math.round(cardWidth * (compact ? 0.27 : 0.30))),
+      wasteStep: Math.max(compact ? 14 : 18, Math.round(cardWidth * 0.25)),
     };
   }
 
