@@ -200,8 +200,10 @@
     resetStatsBtn: document.getElementById("reset-stats-btn"),
     soundBtn: document.getElementById("sound-btn"),
     fullscreenBtn: document.getElementById("fullscreen-btn"),
+    controlsBar: document.getElementById("controls-bar"),
     menuToggleBtn: document.getElementById("menu-toggle-btn"),
     menuDrawer: document.getElementById("menu-drawer"),
+    menuBackdrop: document.getElementById("menu-backdrop"),
     undoBtn: document.getElementById("undo-btn"),
     hintBtn: document.getElementById("hint-btn"),
     autoCompleteBtn: document.getElementById("autocomplete-btn"),
@@ -1816,34 +1818,48 @@
     });
   });
 
-  // Menu popup (compact landscape)
+  // Menu popup (portaled to body backdrop so it always paints above cards on all browsers)
+  function isMenuDrawerOpen() {
+    return !dom.menuBackdrop.classList.contains("hidden");
+  }
+
   function closeMenuDrawer() {
-    dom.menuDrawer.classList.remove("open");
+    if (!isMenuDrawerOpen()) return;
+    dom.menuBackdrop.classList.add("hidden");
+    dom.menuBackdrop.setAttribute("aria-hidden", "true");
+    if (dom.menuDrawer.parentElement !== dom.controlsBar) {
+      dom.controlsBar.insertBefore(dom.menuDrawer, dom.controlsBar.firstChild);
+    }
     dom.menuToggleBtn.setAttribute("aria-expanded", "false");
   }
 
-  function toggleMenuDrawer() {
-    const isOpen = dom.menuDrawer.classList.toggle("open");
-    dom.menuToggleBtn.setAttribute("aria-expanded", String(isOpen));
+  function openMenuDrawer() {
+    const rect = dom.menuToggleBtn.getBoundingClientRect();
+    const topPx = Math.max(44, Math.min(Math.round(rect.bottom + 6), window.innerHeight - 160));
+    dom.menuBackdrop.style.setProperty("--menu-top", `${topPx}px`);
+    dom.menuBackdrop.appendChild(dom.menuDrawer);
+    dom.menuBackdrop.classList.remove("hidden");
+    dom.menuBackdrop.setAttribute("aria-hidden", "false");
+    dom.menuToggleBtn.setAttribute("aria-expanded", "true");
   }
 
   dom.menuToggleBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    toggleMenuDrawer();
+    if (isMenuDrawerOpen()) {
+      closeMenuDrawer();
+    } else {
+      openMenuDrawer();
+    }
   });
 
-  dom.menuDrawer.addEventListener("click", (e) => {
-    if (e.target.closest("button")) {
+  dom.menuBackdrop.addEventListener("click", (e) => {
+    if (e.target === dom.menuBackdrop) {
       closeMenuDrawer();
     }
   });
 
-  document.addEventListener("click", (e) => {
-    if (
-      dom.menuDrawer.classList.contains("open") &&
-      !dom.menuDrawer.contains(e.target) &&
-      e.target !== dom.menuToggleBtn
-    ) {
+  dom.menuDrawer.addEventListener("click", (e) => {
+    if (e.target.closest("button")) {
       closeMenuDrawer();
     }
   });
@@ -1952,7 +1968,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (dom.menuDrawer.classList.contains("open")) {
+      if (isMenuDrawerOpen()) {
         closeMenuDrawer();
         return;
       }

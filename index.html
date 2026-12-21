@@ -12,7 +12,7 @@
       <div class="brand">
         <span class="brand-suit" aria-hidden="true">&#9824;</span>
         <h1>Solitaire</h1>
-        <span class="version-tag">v1.16</span>
+        <span class="version-tag">v1.17</span>
         <span id="mode-badge" class="mode-badge" title="Current draw mode">Draw 1</span>
       </div>
 
@@ -31,7 +31,7 @@
         </div>
       </div>
 
-      <div class="controls">
+      <div id="controls-bar" class="controls">
         <div id="menu-drawer" class="controls-menu">
           <button id="theme-btn" class="btn btn-secondary" type="button" title="Customize card backs and table felt">
             Themes
@@ -96,6 +96,7 @@
   </div>
 
   <div id="drag-layer" class="drag-layer" aria-hidden="true"></div>
+  <div id="menu-backdrop" class="menu-backdrop hidden" aria-hidden="true"></div>
   <canvas id="win-canvas" class="win-canvas hidden" aria-hidden="true"></canvas>
 
   <!-- New Deal / Mode Picker Modal -->
